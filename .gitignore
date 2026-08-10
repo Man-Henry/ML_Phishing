@@ -26,6 +26,7 @@ dist/
 # PyInstaller
 *.manifest
 *.spec.bak
+*.spec
 
 # OS files
 .DS_Store
@@ -44,3 +45,13 @@ uploads/
 # Environment variables
 .env
 *.env
+
+# Google Credentials & Session
+config/credentials.json
+config/token.json
+config/*.secret
+flask_session/
+config/client_secret_*.json
+
+# Temp scripts
+patch_*.py

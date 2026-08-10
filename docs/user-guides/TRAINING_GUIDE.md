@@ -552,5 +552,5 @@ python dev/scripts/generate_sample_data.py --samples 1000
 ---
 
 **Tác giả**: Phishing Detection Team  
-**Phiên bản**: 2.1.0  
+**Phiên bản**: 1.1.0  
 **Cập nhật**: November 2025

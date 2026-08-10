@@ -421,4 +421,4 @@ Nếu ứng dụng hữu ích, hãy:
 ---
 
 *Tài liệu này được cập nhật: 11/11/2025*
-*Phiên bản: 2.1.0*
+*Phiên bản: 1.1.0*

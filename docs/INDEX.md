@@ -1,6 +1,6 @@
 # 📚 Documentation Index
 
-**Phishing Detection & Malware Analysis Suite v2.1.0**
+**Phishing Detection & Malware Analysis Suite v1.1.0**
 
 ---
 

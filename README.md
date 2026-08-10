@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-2.1.0-blue?style=flat-square" alt="Version"/>
+  <img src="https://img.shields.io/badge/version-1.1.0-blue?style=flat-square" alt="Version"/>
   <img src="https://img.shields.io/badge/python-3.9+-green?style=flat-square&logo=python&logoColor=white" alt="Python"/>
   <img src="https://img.shields.io/badge/ML-Random%20Forest-orange?style=flat-square&logo=scikit-learn&logoColor=white" alt="ML"/>
   <img src="https://img.shields.io/badge/GUI-PyQt6-purple?style=flat-square" alt="GUI"/>
@@ -467,7 +467,7 @@ This project is developed for **educational purposes** in cybersecurity defense.
 
 ## 🔄 Version History
 
-### v2.1.0 (Current)
+### v1.1.0 (Current)
 - ✅ Hybrid Random Forest integration (200 trees, 95.8% accuracy)
 - ✅ 3-stage detection pipeline with fast screening
 - ✅ Ensemble voting (ML 70% + Heuristic 30%)

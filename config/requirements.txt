@@ -14,3 +14,15 @@ python-dotenv
 PyQt6
 PyQt6-Charts
 PyInstaller
+
+# Flask Session & Google API
+Flask-Session
+google-auth
+google-auth-oauthlib
+google-auth-httplib2
+google-api-python-client
+lxml
+
+# Security
+cryptography
+keyring

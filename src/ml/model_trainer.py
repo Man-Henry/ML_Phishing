@@ -50,8 +50,8 @@ class ModelTrainer:
         self.email_scaler = StandardScaler()
         X_train_scaled = self.email_scaler.fit_transform(X_train)
         
-        # Split data
-        X_train_split, X_val, y_train_split, y_val = train_test_split(
+        # Split data to create independent test set
+        X_train_split, X_test, y_train_split, y_test = train_test_split(
             X_train_scaled, y_train, test_size=0.2, random_state=42, stratify=y_train
         )
         
@@ -82,13 +82,14 @@ class ModelTrainer:
         
         self.email_model.fit(X_train_split, y_train_split)
         
-        # Evaluate
-        metrics = self._evaluate_model(self.email_model, X_val, y_val, 'Email Detection')
+        # Evaluate on independent test set
+        print("\n--- Independent Test Set Evaluation ---")
+        metrics = self._evaluate_model(self.email_model, X_test, y_test, 'Email Detection')
         
-        # Cross-validation
-        cv_scores = cross_val_score(self.email_model, X_train_scaled, y_train, 
+        # Cross-validation only on training data (prevent leakage)
+        cv_scores = cross_val_score(self.email_model, X_train_split, y_train_split, 
                                     cv=5, scoring='f1')
-        print(f"Cross-validation F1 scores: {cv_scores}")
+        print(f"Cross-validation F1 scores (Training Set): {cv_scores}")
         print(f"Mean CV F1: {cv_scores.mean():.4f} (+/- {cv_scores.std():.4f})")
         
         # Save model
@@ -116,8 +117,8 @@ class ModelTrainer:
         self.file_scaler = StandardScaler()
         X_train_scaled = self.file_scaler.fit_transform(X_train)
         
-        # Split data
-        X_train_split, X_val, y_train_split, y_val = train_test_split(
+        # Split data to create independent test set
+        X_train_split, X_test, y_train_split, y_test = train_test_split(
             X_train_scaled, y_train, test_size=0.2, random_state=42, stratify=y_train
         )
         
@@ -148,13 +149,14 @@ class ModelTrainer:
         
         self.file_model.fit(X_train_split, y_train_split)
         
-        # Evaluate
-        metrics = self._evaluate_model(self.file_model, X_val, y_val, 'Malware Detection')
+        # Evaluate on independent test set
+        print("\n--- Independent Test Set Evaluation ---")
+        metrics = self._evaluate_model(self.file_model, X_test, y_test, 'Malware Detection')
         
-        # Cross-validation
-        cv_scores = cross_val_score(self.file_model, X_train_scaled, y_train,
+        # Cross-validation only on training data
+        cv_scores = cross_val_score(self.file_model, X_train_split, y_train_split,
                                     cv=5, scoring='f1')
-        print(f"Cross-validation F1 scores: {cv_scores}")
+        print(f"Cross-validation F1 scores (Training Set): {cv_scores}")
         print(f"Mean CV F1: {cv_scores.mean():.4f} (+/- {cv_scores.std():.4f})")
         
         # Save model

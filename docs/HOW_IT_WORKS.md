@@ -1078,5 +1078,5 @@ Fast Screening:
 ---
 
 **Tác giả**: Phishing Detection Team  
-**Phiên bản**: 2.1.0  
+**Phiên bản**: 1.1.0  
 **Cập nhật**: November 2025

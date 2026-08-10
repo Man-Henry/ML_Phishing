@@ -16,7 +16,7 @@ from functools import lru_cache
 from PyQt6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
     QTabWidget, QLabel, QTextEdit, QPushButton, QFileDialog,
-    QMessageBox, QProgressBar, QComboBox, QSpinBox, QCheckBox
+    QMessageBox, QProgressBar, QComboBox, QSpinBox, QCheckBox, QGroupBox
 )
 from PyQt6.QtCore import Qt, QThread, pyqtSignal
 from PyQt6.QtGui import QFont, QPixmap
@@ -26,6 +26,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 from src.detectors.email_detector import EmailPhishingDetector
 from src.detectors.file_analyzer import MalwareAnalyzer
 from src.ml.model_trainer import ModelTrainer
+from src.integrations.encryption import EncryptionManager
 import numpy as np
 import traceback
 
@@ -168,6 +169,68 @@ class AnalysisWorker(QThread):
             return "Low"
 
 
+class GoogleAuthWorker(QThread):
+    finished = pyqtSignal(dict)
+    error = pyqtSignal(str)
+    
+    def run(self):
+        try:
+            from google_auth_oauthlib.flow import InstalledAppFlow
+            
+            SCOPES = ['https://www.googleapis.com/auth/gmail.readonly']
+            cred_path = Path("config/credentials.json")
+            token_path = Path("config/token.json.enc")
+            
+            if not cred_path.exists():
+                self.error.emit("Missing config/credentials.json. Please download it from Google Cloud Console.")
+                return
+                
+            flow = InstalledAppFlow.from_client_secrets_file(str(cred_path), SCOPES)
+            creds = flow.run_local_server(port=0)
+            
+            token_dict = {
+                'token': creds.token,
+                'refresh_token': creds.refresh_token,
+                'token_uri': creds.token_uri,
+                'client_id': creds.client_id,
+                'client_secret': creds.client_secret,
+                'scopes': creds.scopes
+            }
+            
+            EncryptionManager.save_encrypted_json(token_dict, token_path)
+                
+            self.finished.emit(token_dict)
+        except Exception as e:
+            self.error.emit(str(e))
+
+class GmailFetchWorker(QThread):
+    finished = pyqtSignal(list)
+    error = pyqtSignal(str)
+    
+    def __init__(self, token_dict):
+        super().__init__()
+        self.token_dict = token_dict
+        
+    def run(self):
+        try:
+            from src.integrations.gmail_client import GmailClient
+            client = GmailClient(self.token_dict)
+            inbox = client.get_inbox(max_results=10)
+            emails = []
+            for msg in inbox['emails']:
+                full_msg = client.get_message(msg['id'])
+                emails.append({
+                    'id': msg['id'],
+                    'subject': msg['subject'],
+                    'sender': msg['sender'],
+                    'body_text': full_msg['body_text'],
+                    'headers': full_msg['headers']
+                })
+            self.finished.emit(emails)
+        except Exception as e:
+            self.error.emit(str(e))
+
+
 class EmailDetectorTab(QWidget):
     """Optimized tab for email phishing detection"""
     
@@ -186,6 +249,54 @@ class EmailDetectorTab(QWidget):
         title_font.setBold(True)
         title.setFont(title_font)
         layout.addWidget(title)
+        
+        # Gmail Integration Section
+        gmail_group = QGroupBox("Gmail Integration")
+        gmail_layout = QHBoxLayout()
+        
+        self.login_btn = QPushButton("🔑 Login with Google")
+        self.login_btn.clicked.connect(self.login_google)
+        gmail_layout.addWidget(self.login_btn)
+        
+        self.fetch_btn = QPushButton("📥 Fetch Latest Emails")
+        self.fetch_btn.clicked.connect(self.fetch_emails)
+        self.fetch_btn.setEnabled(False)
+        gmail_layout.addWidget(self.fetch_btn)
+        
+        self.email_dropdown = QComboBox()
+        self.email_dropdown.addItem("-- Select an Email --")
+        self.email_dropdown.currentIndexChanged.connect(self.select_email)
+        self.email_dropdown.setEnabled(False)
+        self.email_dropdown.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
+        gmail_layout.addWidget(self.email_dropdown, stretch=1)
+        
+        gmail_group.setLayout(gmail_layout)
+        layout.addWidget(gmail_group)
+        
+        # Check if token exists
+        self.token_dict = None
+        self.fetched_emails = []
+        token_path = Path("config/token.json.enc")
+        # Legacy token check for automatic migration
+        legacy_token = Path("config/token.json")
+        if legacy_token.exists() and not token_path.exists():
+            try:
+                import json
+                with open(legacy_token, "r") as f:
+                    legacy_dict = json.load(f)
+                EncryptionManager.save_encrypted_json(legacy_dict, token_path)
+                self.token_dict = legacy_dict
+                self.login_btn.setText("✅ Logged In")
+                self.fetch_btn.setEnabled(True)
+            except Exception as e:
+                print(f"Failed to migrate legacy token: {e}")
+        elif token_path.exists():
+            try:
+                self.token_dict = EncryptionManager.load_encrypted_json(token_path)
+                self.login_btn.setText("✅ Logged In")
+                self.fetch_btn.setEnabled(True)
+            except Exception as e:
+                print(f"Failed to load encrypted token: {e}")
         
         # Input section
         layout.addWidget(QLabel("Paste email content below for analysis:"))
@@ -232,6 +343,84 @@ class EmailDetectorTab(QWidget):
         self.worker.finished.connect(self.display_email_results)
         self.worker.error.connect(self.show_error)
         self.worker.start()
+        
+    def login_google(self):
+        self.login_btn.setEnabled(False)
+        self.login_btn.setText("⏳ Logging in...")
+        
+        self.auth_worker = GoogleAuthWorker()
+        self.auth_worker.finished.connect(self.on_login_success)
+        self.auth_worker.error.connect(self.on_login_error)
+        self.auth_worker.start()
+        
+    def on_login_success(self, token_dict):
+        self.token_dict = token_dict
+        self.login_btn.setText("✅ Logged In")
+        self.login_btn.setEnabled(True)
+        self.fetch_btn.setEnabled(True)
+        QMessageBox.information(self, "Success", "Successfully logged into Google!")
+        
+    def on_login_error(self, error_msg):
+        self.login_btn.setText("🔑 Login with Google")
+        self.login_btn.setEnabled(True)
+        QMessageBox.critical(self, "Login Error", f"Failed to login: {error_msg}")
+        
+    def fetch_emails(self):
+        if not self.token_dict:
+            return
+            
+        self.fetch_btn.setEnabled(False)
+        self.fetch_btn.setText("⏳ Fetching...")
+        self.email_dropdown.clear()
+        self.email_dropdown.addItem("-- Loading Emails --")
+        
+        self.fetch_worker = GmailFetchWorker(self.token_dict)
+        self.fetch_worker.finished.connect(self.on_fetch_success)
+        self.fetch_worker.error.connect(self.on_fetch_error)
+        self.fetch_worker.start()
+        
+    def on_fetch_success(self, emails):
+        self.fetched_emails = emails
+        self.fetch_btn.setText("📥 Fetch Latest Emails")
+        self.fetch_btn.setEnabled(True)
+        
+        self.email_dropdown.clear()
+        self.email_dropdown.addItem("-- Select an Email --")
+        for i, email in enumerate(emails):
+            # Shorten subject if too long
+            subject = email['subject']
+            if len(subject) > 40:
+                subject = subject[:37] + "..."
+            self.email_dropdown.addItem(f"{email['sender']} - {subject}", i)
+            
+        self.email_dropdown.setEnabled(True)
+        
+    def on_fetch_error(self, error_msg):
+        self.fetch_btn.setText("📥 Fetch Latest Emails")
+        self.fetch_btn.setEnabled(True)
+        QMessageBox.critical(self, "Fetch Error", f"Failed to fetch emails: {error_msg}")
+        
+    def select_email(self, index):
+        if index <= 0 or not self.fetched_emails:
+            return
+            
+        # Index 0 is the placeholder, so email index is index - 1
+        email_data = self.fetched_emails[index - 1]
+        
+        # Format for analysis
+        content = f"Subject: {email_data['subject']}\n"
+        content += f"From: {email_data['sender']}\n"
+        
+        # Add auth results if present
+        if 'SPF-Result' in email_data['headers']:
+            content += f"Authentication-Results: spf={email_data['headers']['SPF-Result']}; "
+            if email_data['headers']['DKIM-Signature']:
+                content += "dkim=pass; "
+            content += f"dmarc={email_data['headers']['DMARC-Result']}\n"
+            
+        content += f"\n{email_data['body_text']}"
+        
+        self.email_input.setPlainText(content)
         
     def display_email_results(self, result):
         self.progress_bar.setVisible(False)

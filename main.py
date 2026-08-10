@@ -1,7 +1,7 @@
 ﻿#!/usr/bin/env python3
 """
 Phishing Detection Suite - Main Entry Point
-Version 2.1.0 - Restructured
+Version 1.1.0 - Restructured
 """
 
 import sys
@@ -14,7 +14,7 @@ sys.path.insert(0, str(Path(__file__).parent / "src"))
 def main():
     """Main entry point for all applications"""
     parser = argparse.ArgumentParser(
-        description="Phishing Detection Suite v2.1.0",
+        description="Phishing Detection Suite v1.1.0",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 Examples:

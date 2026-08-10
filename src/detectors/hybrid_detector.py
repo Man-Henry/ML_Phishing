@@ -83,8 +83,29 @@ class HybridEmailDetector:
         final_result['features'] = features_dict
         final_result['heuristic_score'] = float(heuristic_score)
         final_result['stats'] = self._get_stats()
+        final_result['reasons'] = self._extract_reasons_email(features_dict, final_result['is_phishing'])
         
         return final_result
+    
+    def _extract_reasons_email(self, features: Dict, is_phishing: bool) -> list:
+        """Extract readable reasons based on features."""
+        reasons = []
+        if is_phishing:
+            if features.get('spf_pass') == 0 and features.get('dkim_pass') == 0:
+                reasons.append("Email failed SPF and DKIM authentication")
+            if features.get('has_ip_based_urls') == 1:
+                reasons.append("Contains suspicious IP-based URLs")
+            if features.get('suspicious_keyword_count', 0) > 3:
+                reasons.append(f"Contains {features.get('suspicious_keyword_count')} suspicious keywords")
+            if features.get('has_email_form') == 1:
+                reasons.append("Requests credentials or sensitive information via form")
+            if features.get('urgency_score', 0) > 0.6:
+                reasons.append("Uses high-urgency language")
+            if not reasons:
+                reasons.append("Machine learning model detected complex phishing patterns")
+        else:
+            reasons.append("No significant phishing indicators found")
+        return reasons
     
     def _fast_screening(self, features: Dict) -> Optional[Dict]:
         """
@@ -102,7 +123,7 @@ class HybridEmailDetector:
                 'is_phishing': True,
                 'confidence': 0.95,
                 'method': 'fast_screening',
-                'reason': 'IP-based URL + credential request detected',
+                'reasons': ['IP-based URL + credential request detected'],
                 'risk_level': 'CRITICAL'
             }
         
@@ -115,7 +136,7 @@ class HybridEmailDetector:
                 'is_phishing': True,
                 'confidence': 0.90,
                 'method': 'fast_screening',
-                'reason': 'Failed all authentication + high suspicious keywords',
+                'reasons': ['Failed all authentication + high suspicious keywords'],
                 'risk_level': 'CRITICAL'
             }
         
@@ -127,7 +148,7 @@ class HybridEmailDetector:
                 'is_phishing': True,
                 'confidence': 0.92,
                 'method': 'fast_screening',
-                'reason': 'IP URL + high urgency + form',
+                'reasons': ['IP URL + high urgency + form'],
                 'risk_level': 'CRITICAL'
             }
         
@@ -139,7 +160,7 @@ class HybridEmailDetector:
                 'is_phishing': True,
                 'confidence': 0.85,
                 'method': 'fast_screening',
-                'reason': 'URL shortener + failed SPF + urgency',
+                'reasons': ['URL shortener + failed SPF + urgency'],
                 'risk_level': 'HIGH'
             }
         
@@ -344,16 +365,35 @@ class HybridFileAnalyzer:
                 'detection_stage': 'heuristic_only'
             }
         
+        result['reasons'] = self._extract_reasons_file(features, result['is_malware'])
         return result
+    
+    def _extract_reasons_file(self, features: np.ndarray, is_malware: bool) -> list:
+        """Extract readable reasons based on features array."""
+        reasons = []
+        if is_malware:
+            if features[2] > 7.0:
+                reasons.append("High file entropy indicating packed or encrypted code")
+            if features[3] == 1 or features[4] == 1:
+                reasons.append("Contains executable header (PE/ELF)")
+            if features[6] > 5:
+                reasons.append(f"Contains {int(features[6])} suspicious API strings")
+            if features[10] >= 10:
+                reasons.append("Magic bytes indicate high-risk executable format")
+            if not reasons:
+                reasons.append("Machine learning model detected malicious binary patterns")
+        else:
+            reasons.append("File structure appears benign")
+        return reasons
     
     def _fast_screening_file(self, features: np.ndarray) -> Optional[Dict]:
         """Fast screening for obvious malware."""
         # High entropy + PE header + many suspicious strings
-        if features[2] > 7.5 and features[1] == 1 and features[4] > 20:
+        if features[2] > 7.5 and features[3] == 1 and features[6] > 20:
             return {
                 'is_malware': True,
                 'confidence': 0.95,
-                'reason': 'High entropy + PE header + suspicious strings',
+                'reasons': ['High entropy + PE header + suspicious strings'],
                 'risk_level': 'CRITICAL'
             }
         

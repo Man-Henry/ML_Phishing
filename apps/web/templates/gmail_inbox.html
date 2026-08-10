@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gmail Inbox Analyzer - Security Threat Detection</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css">
+    
+    <!-- DOMPurify for HTML sanitization -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.0.5/purify.min.js"></script>
+
+    <style>
+        .email-row:hover {
+            background-color: #f8f9fa;
+            cursor: pointer;
+        }
+        .highlight-malicious {
+            background-color: #ffeeba;
+            border: 2px solid #dc3545;
+            padding: 2px;
+            border-radius: 3px;
+        }
+        #emailBodyContent {
+            border: 1px solid #dee2e6;
+            padding: 15px;
+            border-radius: 5px;
+            background: #fff;
+            min-height: 200px;
+            max-height: 500px;
+            overflow-y: auto;
+        }
+    </style>
+</head>
+<body class="bg-light">
+
+    <!-- Navigation -->
+    <nav class="navbar navbar-expand-lg navbar-dark bg-dark">
+        <div class="container">
+            <a class="navbar-brand" href="/">
+                <i class="bi bi-shield-check"></i> Security Threat Detection
+            </a>
+            <div class="collapse navbar-collapse">
+                <ul class="navbar-nav ms-auto">
+                    <li class="nav-item"><a class="nav-link" href="/">Home</a></li>
+                    <li class="nav-item"><a class="nav-link" href="/email-detector">Email Detector</a></li>
+                    <li class="nav-item"><a class="nav-link active" href="/gmail-inbox">Gmail Inbox</a></li>
+                    <li class="nav-item"><a class="nav-link" href="/file-analyzer">File Analyzer</a></li>
+                </ul>
+            </div>
+        </div>
+    </nav>
+
+    <div class="container mt-5">
+        <div class="d-flex justify-content-between align-items-center mb-4">
+            <h2><i class="bi bi-google text-danger"></i> Connect Gmail to Scan Phishing</h2>
+            <div>
+                <a href="/gmail/login" class="btn btn-outline-danger" id="loginBtn">
+                    <i class="bi bi-google"></i> Connect Google Account
+                </a>
+            </div>
+        </div>
+
+        <div id="alertBox" class="alert d-none"></div>
+
+        <div class="card shadow-sm d-none" id="inboxCard">
+            <div class="card-header bg-white">
+                <h5 class="mb-0">Your Latest Emails</h5>
+            </div>
+            <div class="card-body p-0">
+                <div class="table-responsive">
+                    <table class="table table-hover mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Sender</th>
+                                <th>Subject</th>
+                                <th>Date</th>
+                            </tr>
+                        </thead>
+                        <tbody id="inboxTableBody">
+                            <!-- Emails will be loaded here -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="card-footer bg-white text-center">
+                <button class="btn btn-outline-primary" id="loadMoreBtn">
+                    <i class="bi bi-arrow-down-circle"></i> Load More
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Loading Overlay for API Calls -->
+    <div class="modal fade" id="loadingModal" tabindex="-1" data-bs-backdrop="static" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content text-center p-4">
+                <div class="spinner-border text-primary mx-auto mb-3" role="status" style="width: 3rem; height: 3rem;"></div>
+                <h5 id="loadingText">Đang tải và quét mã độc...</h5>
+            </div>
+        </div>
+    </div>
+
+    <!-- Analysis Result Modal -->
+    <div class="modal fade" id="analysisModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-xl modal-dialog-scrollable">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">Analysis Result</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="row">
+                        <!-- Result Column -->
+                        <div class="col-md-4">
+                            <div class="card mb-3">
+                                <div class="card-body text-center" id="resultCardBody">
+                                    <i id="resultIcon" class="bi" style="font-size: 4rem;"></i>
+                                    <h3 class="mt-2" id="resultPrediction"></h3>
+                                    <p class="text-muted" id="resultRecommendation"></p>
+                                    
+                                    <div class="progress mt-3" style="height: 25px;">
+                                        <div id="confidenceBar" class="progress-bar progress-bar-striped progress-bar-animated" role="progressbar"></div>
+                                    </div>
+                                    <p class="mt-2 mb-0">Confidence: <span id="confidenceText" class="fw-bold"></span></p>
+                                </div>
+                            </div>
+
+                            <div class="card mb-3">
+                                <div class="card-header bg-white fw-bold">Detection Reasons</div>
+                                <ul class="list-group list-group-flush" id="reasonsList">
+                                </ul>
+                            </div>
+                            
+                            <div class="card">
+                                <div class="card-header bg-white fw-bold">Scanned URLs</div>
+                                <ul class="list-group list-group-flush" id="urlList">
+                                </ul>
+                            </div>
+                        </div>
+
+                        <!-- Email Viewer Column -->
+                        <div class="col-md-8">
+                            <div class="card h-100">
+                                <div class="card-header bg-white d-flex justify-content-between align-items-center">
+                                    <span class="fw-bold">Email Content</span>
+                                    <span class="badge bg-success" title="Sanitized by DOMPurify">Safe Render Mode</span>
+                                </div>
+                                <div class="card-body">
+                                    <div class="mb-3">
+                                        <strong>From:</strong> <span id="emailFrom"></span><br>
+                                        <strong>Subject:</strong> <span id="emailSubject"></span>
+                                    </div>
+                                    <hr>
+                                    <div id="emailBodyContent">
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        let nextPageToken = null;
+        let loadingModalInstance = null;
+        let analysisModalInstance = null;
+
+        document.addEventListener('DOMContentLoaded', function() {
+            loadingModalInstance = new bootstrap.Modal(document.getElementById('loadingModal'));
+            analysisModalInstance = new bootstrap.Modal(document.getElementById('analysisModal'));
+            
+            // Try loading inbox initially
+            loadInbox();
+            
+            document.getElementById('loadMoreBtn').addEventListener('click', function() {
+                loadInbox(nextPageToken);
+            });
+        });
+
+        function loadInbox(pageToken = null) {
+            let url = '/api/gmail/inbox';
+            if (pageToken) {
+                url += '?pageToken=' + pageToken;
+            } else {
+                // First load, show small spinner inside button maybe, but for now we just show table loading
+                document.getElementById('inboxTableBody').innerHTML = '<tr><td colspan="3" class="text-center">Loading...</td></tr>';
+            }
+
+            fetch(url)
+                .then(response => {
+                    if (response.status === 401) {
+                        // Not authenticated
+                        document.getElementById('inboxCard').classList.add('d-none');
+                        return null;
+                    }
+                    if (!response.ok) throw new Error('Network response was not ok');
+                    return response.json();
+                })
+                .then(data => {
+                    if (!data) return;
+                    
+                    document.getElementById('loginBtn').classList.add('d-none');
+                    document.getElementById('inboxCard').classList.remove('d-none');
+                    
+                    if (!pageToken) {
+                        document.getElementById('inboxTableBody').innerHTML = '';
+                    }
+
+                    nextPageToken = data.data.next_page_token;
+                    if (!nextPageToken) {
+                        document.getElementById('loadMoreBtn').classList.add('d-none');
+                    } else {
+                        document.getElementById('loadMoreBtn').classList.remove('d-none');
+                    }
+
+                    data.data.emails.forEach(email => {
+                        const tr = document.createElement('tr');
+                        tr.className = 'email-row';
+                        tr.onclick = () => analyzeEmail(email.id, email.subject, email.sender);
+                        
+                        tr.innerHTML = `
+                            <td class="text-truncate" style="max-width: 200px;" title="${email.sender}">${email.sender}</td>
+                            <td>
+                                <span class="fw-bold">${email.subject}</span>
+                                <span class="text-muted d-block small text-truncate" style="max-width: 400px;">${email.snippet}</span>
+                            </td>
+                            <td class="text-muted small" style="white-space: nowrap;">${email.date}</td>
+                        `;
+                        document.getElementById('inboxTableBody').appendChild(tr);
+                    });
+                })
+                .catch(error => {
+                    console.error('Error fetching inbox:', error);
+                });
+        }
+
+        function analyzeEmail(messageId, subject, sender) {
+            loadingModalInstance.show();
+
+            fetch('/api/gmail/analyze/' + messageId)
+                .then(res => res.json())
+                .then(data => {
+                    loadingModalInstance.hide();
+                    if (data.status === 'success') {
+                        showAnalysisResult(data.data, subject, sender);
+                    } else {
+                        showAlert(data.error, 'danger');
+                    }
+                })
+                .catch(err => {
+                    loadingModalInstance.hide();
+                    showAlert("An error occurred during analysis.", 'danger');
+                });
+        }
+
+        function showAnalysisResult(data, subject, sender) {
+            document.getElementById('emailSubject').textContent = subject;
+            document.getElementById('emailFrom').textContent = sender;
+
+            const isPhishing = data.prediction === 'PHISHING';
+            const icon = document.getElementById('resultIcon');
+            const pred = document.getElementById('resultPrediction');
+            const rec = document.getElementById('resultRecommendation');
+            const confBar = document.getElementById('confidenceBar');
+            
+            pred.textContent = data.prediction;
+            rec.textContent = data.recommendation;
+            document.getElementById('confidenceText').textContent = (data.confidence * 100).toFixed(1) + '%';
+            confBar.style.width = (data.confidence * 100) + '%';
+
+            if (isPhishing) {
+                icon.className = 'bi bi-shield-x text-danger';
+                pred.className = 'mt-2 text-danger';
+                confBar.className = 'progress-bar progress-bar-striped progress-bar-animated bg-danger';
+            } else {
+                icon.className = 'bi bi-shield-check text-success';
+                pred.className = 'mt-2 text-success';
+                confBar.className = 'progress-bar progress-bar-striped progress-bar-animated bg-success';
+            }
+
+            // Reasons
+            const reasonsList = document.getElementById('reasonsList');
+            reasonsList.innerHTML = '';
+            if (data.reasons && data.reasons.length > 0) {
+                data.reasons.forEach(r => {
+                    reasonsList.innerHTML += `<li class="list-group-item text-danger"><i class="bi bi-exclamation-triangle"></i> ${r}</li>`;
+                });
+            } else {
+                reasonsList.innerHTML = `<li class="list-group-item text-success"><i class="bi bi-check-circle"></i> No suspicious indicators found</li>`;
+            }
+
+            // URLs Analysis
+            const urlList = document.getElementById('urlList');
+            urlList.innerHTML = '';
+            let maliciousUrls = [];
+            
+            if (data.urls_analysis && data.urls_analysis.length > 0) {
+                data.urls_analysis.forEach(u => {
+                    if (u.is_phishing) {
+                        maliciousUrls.push(u.url);
+                        urlList.innerHTML += `<li class="list-group-item text-danger text-break"><i class="bi bi-link-45deg"></i> [PHISHING] ${u.url} (${(u.confidence*100).toFixed(1)}%)</li>`;
+                    } else {
+                        urlList.innerHTML += `<li class="list-group-item text-muted text-break small"><i class="bi bi-link-45deg"></i> [SAFE] ${u.url}</li>`;
+                    }
+                });
+            } else {
+                urlList.innerHTML = `<li class="list-group-item text-muted small">No URLs found in email</li>`;
+            }
+
+            // Render Email Content Safely
+            let contentToRender = data.email_html || data.email_text || "<i>No content available</i>";
+            if (!data.email_html && data.email_text) {
+                // Convert text to simple html
+                contentToRender = contentToRender.replace(/\n/g, '<br>');
+            }
+            
+            // Sanitize with DOMPurify
+            let cleanHtml = DOMPurify.sanitize(contentToRender, {
+                ALLOWED_TAGS: ['b', 'i', 'em', 'strong', 'a', 'p', 'br', 'ul', 'li', 'ol', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'span', 'div', 'img', 'table', 'tr', 'td', 'th', 'tbody', 'thead', 'style', 'font', 'center'],
+                ALLOWED_ATTR: ['href', 'src', 'style', 'align', 'color', 'width', 'height', 'class', 'id', 'title', 'alt']
+            });
+
+            // Highlight Malicious URLs
+            if (maliciousUrls.length > 0) {
+                const tempDiv = document.createElement('div');
+                tempDiv.innerHTML = cleanHtml;
+                const links = tempDiv.getElementsByTagName('a');
+                for (let a of links) {
+                    if (maliciousUrls.includes(a.href)) {
+                        a.classList.add('highlight-malicious');
+                        a.title = 'WARNING: Phishing Link Detected!';
+                        a.style.color = 'red';
+                        a.style.fontWeight = 'bold';
+                    }
+                }
+                cleanHtml = tempDiv.innerHTML;
+            }
+
+            document.getElementById('emailBodyContent').innerHTML = cleanHtml;
+            analysisModalInstance.show();
+        }
+
+        function showAlert(msg, type) {
+            const box = document.getElementById('alertBox');
+            box.className = `alert alert-${type} alert-dismissible fade show`;
+            box.innerHTML = `
+                ${msg}
+                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+            `;
+        }
+    </script>
+</body>
+</html>

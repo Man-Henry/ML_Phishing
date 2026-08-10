@@ -243,8 +243,15 @@ class MalwareAnalyzer:
         active_model = model if model is not None else (self.model if self.use_ml_model else None)
         
         if active_model is not None:
+            # Extract 8 features expected by ML model
+            # order: file_size, has_pe_header, entropy, null_byte_ratio, suspicious_strings, has_zip_header, has_executable_code, magic_number
+            ml_features = np.array([
+                features[0], features[3], features[2], features[5], 
+                features[6], features[7], features[8], features[10]
+            ], dtype=np.float32).reshape(1, -1)
+            
             # Use Random Forest model
-            features_scaled = self.scaler.transform(features.reshape(1, -1))
+            features_scaled = self.scaler.transform(ml_features) if hasattr(self, 'scaler') and self.scaler else ml_features
             prediction = int(active_model.predict(features_scaled)[0])
             proba = active_model.predict_proba(features_scaled)[0]
             confidence = float(proba[1])  # Probability of malware
@@ -252,8 +259,8 @@ class MalwareAnalyzer:
             # Heuristic scoring (fallback)
             score = self._heuristic_score(features)
             prediction = 1 if score > 0.5 else 0
-            # Ensure confidence is between 0 and 1
-            confidence = float(max(0, min(1, abs(score))))
+            # Confidence is already bounded [0, 1] by _heuristic_score
+            confidence = float(score)
         
         return {
             'is_malware': bool(prediction),
@@ -273,15 +280,22 @@ class MalwareAnalyzer:
             0 = benign, 1 = malicious
         """
         if model is not None:
+            # Extract 8 features expected by ML model
+            ml_features = np.array([
+                features[0], features[3], features[2], features[5], 
+                features[6], features[7], features[8], features[10]
+            ], dtype=np.float32).reshape(1, -1)
+            
             # Use trained ML model
-            return model.predict(features.reshape(1, -1))[0], \
-                   model.predict_proba(features.reshape(1, -1))[0].max()
+            features_scaled = self.scaler.transform(ml_features) if hasattr(self, 'scaler') and self.scaler else ml_features
+            return model.predict(features_scaled)[0], \
+                   model.predict_proba(features_scaled)[0].max()
         else:
             # Heuristic scoring
             score = self._heuristic_score(features)
             prediction = 1 if score > 0.5 else 0
-            # Ensure confidence is between 0 and 1
-            confidence = max(0, min(1, abs(score)))
+            # Confidence is already bounded [0, 1] by _heuristic_score
+            confidence = float(score)
             return prediction, confidence
     
     def _heuristic_score(self, features: np.ndarray) -> float:
@@ -322,7 +336,7 @@ class MalwareAnalyzer:
         if features[0] > 50 * 1024 * 1024:  # > 50MB
             score += 0.10
         
-        return min(1.0, score)
+        return max(0.0, min(1.0, score))
 
 
 class FileHashDatabase:
