@@ -55,3 +55,9 @@ config/client_secret_*.json
 
 # Temp scripts
 patch_*.py
+
+# Agent Workspace & Multi-Agent OS
+.agents/state/
+.agents/logs/
+.agents/checkpoints/
+*.secret
